@@ -7,6 +7,7 @@ import { initWatch, refreshWatch, watchStocks } from './screens/watch.js';
 import { initPlanner, refreshPlanner, renderWatchChips as plannerWatchChips } from './screens/planner.js';
 import { initSectors } from './screens/sectors.js';
 import { initClues } from './screens/clues.js';
+import { initQuarterly, loadQuarterly } from './screens/quarterly.js';
 
 const $ = id => document.getElementById(id);
 
@@ -160,6 +161,7 @@ function renderResult(d) {
   show($('notice'), d.notice);
   updateWatchBtn();
   loadStockFeed(d.stock.code);
+  loadQuarterly(d.stock.code);
 }
 
 // 상태 카드를 누르면 그 기준에 해당하는 지표 설명을 보여줌
@@ -725,6 +727,7 @@ initWatch({ $, esc, api, store, analyze, getProfile: () => profile, getWatchlist
 initPlanner({ $, esc, show, api, store, getProfile: () => profile, getWatchStocks: watchStocks });
 initSectors({ $, esc, api, openTrend });
 initClues({ $, esc, api });
+initQuarterly({ $, esc, api });
 $('plannerLink').addEventListener('click', () => goTo('planner'));
 initViews();
 

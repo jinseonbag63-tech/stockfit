@@ -149,6 +149,27 @@
           <p id="fitMarket" class="fit-market expert-only" hidden></p>
         </aside>
 
+        <!-- 분기 실적 추이: 동작은 js/screens/quarterly.js (보여주기만, 적합도 점수와 무관) -->
+        <article class="card quarterly" aria-labelledby="qtrTitle">
+          <div class="mini-head">
+            <h4 id="qtrTitle">분기 실적 추이</h4>
+            <span id="qtrSource"></span>
+          </div>
+          <p id="qtrStatus" class="meta"></p>
+          <div id="qtrBody" hidden>
+            <p id="qtrSummary" class="qtr-summary"></p>
+            <div class="qtr-legend" aria-hidden="true"><span class="lg op">영업이익</span><span class="lg loss">영업손실</span></div>
+            <div id="qtrChart" class="qtr-chart"></div>
+            <div class="qtr-table-wrap expert-only">
+              <table class="qtr-table">
+                <thead><tr><th>분기</th><th class="num">매출액</th><th class="num">영업이익</th><th class="num">영업이익률</th><th class="num">순이익</th><th class="num">매출 1년 전 대비</th><th class="num">영업이익 1년 전 대비</th></tr></thead>
+                <tbody id="qtrRows"></tbody>
+              </table>
+            </div>
+            <p id="qtrFine" class="fine"></p>
+          </div>
+        </article>
+
         <article class="card news">
           <div class="mini-head">
             <h4>최근 뉴스·공시</h4>

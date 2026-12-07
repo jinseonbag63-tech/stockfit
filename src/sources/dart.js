@@ -204,6 +204,83 @@ export async function getMetricsFromDart(key, stock) {
   };
 }
 
+// 분기 실적 추이: 1분기·반기·3분기·사업보고서의 매출·영업이익·순이익 → 분기별 값
+// - DART 주요계정은 분/반기 손익의 thstrm_amount가 그 분기 3개월 값, thstrm_add_amount가 누적 값이에요.
+//   분기마다 계산 방식이 달라지지 않게, 누적 값의 차이로 분기 값을 구해요 (1분기 = 1분기 누적, 2분기 = 반기 누적 − 1분기 누적 …).
+// - 4분기 보고서는 따로 없어서 4분기 = 연간(사업보고서) − 3분기 누적
+// - 전년 값은 각 보고서의 전기누적(frmtrm_add_amount, 사업보고서는 frmtrm_amount)으로 채워서 호출 수를 줄여요
+// - 화면에 보여주기만 하고 적합도 점수에는 쓰지 않아요
+const QUARTER_REPORTS = [[1, '11013'], [2, '11012'], [3, '11014'], [4, '11011']]; // [분기, 보고서 코드]
+const QUARTER_ACCOUNTS = { revenue: MAIN_ACCOUNTS.revenue, operatingIncome: MAIN_ACCOUNTS.operatingIncome, netIncome: MAIN_ACCOUNTS.netIncome };
+
+async function fetchQuarterReport(key, corpCode, year, q, code) {
+  const data = await callDart('fnlttSinglAcnt', { crtfc_key: key, corp_code: corpCode, bsns_year: String(year), reprt_code: code });
+  if (data.status === '013') return null; // 아직 나오지 않은 보고서
+  if (data.status !== '000') throw new Error(`DART 오류 ${data.status}: ${data.message}`);
+  const st = chooseStatement(data.list);
+  const rows = st.rows.filter(r => r.sj_div === 'IS');
+  const cur = {}, prev = {};
+  for (const [k, names] of Object.entries(QUARTER_ACCOUNTS)) {
+    const row = names.map(n => rows.find(r => r.account_nm.replace(/\s/g, '').startsWith(n))).find(Boolean);
+    // 사업보고서는 당기금액이 1년 전체(=4분기 누적), 분/반기는 당기누적금액
+    cur[k] = !row ? null : q === 4 ? toNum(row.thstrm_amount) : toNum(row.thstrm_add_amount) ?? (q === 1 ? toNum(row.thstrm_amount) : null);
+    prev[k] = !row ? null : q === 4 ? toNum(row.frmtrm_amount) : toNum(row.frmtrm_add_amount) ?? (q === 1 ? toNum(row.frmtrm_amount) : null);
+  }
+  return { year, q, fsDiv: st.fsDiv, fsType: st.fsType, cur, prev };
+}
+
+export async function getQuarterly(key, stock) {
+  const thisYear = new Date().getFullYear();
+  // 올해 1~3분기(올해 사업보고서는 내년에 나옴) + 작년 4개 보고서 → 재작년 값은 전기누적으로
+  const jobs = [
+    ...QUARTER_REPORTS.filter(([q]) => q < 4).map(([q, code]) => [thisYear, q, code]),
+    ...QUARTER_REPORTS.map(([q, code]) => [thisYear - 1, q, code]),
+  ];
+  const reports = (await Promise.all(jobs.map(([y, q, code]) => fetchQuarterReport(key, stock.corpCode, y, q, code)))).filter(Boolean);
+  if (!reports.length) throw new Error('최근 분기·반기·사업보고서를 찾지 못했어요.');
+
+  // 가장 최근 보고서의 연결/별도 기준으로 맞춤 (기준이 다른 보고서는 빼요)
+  const latest = reports.reduce((a, b) => (b.year * 10 + b.q > a.year * 10 + a.q ? b : a));
+  const same = reports.filter(r => r.fsDiv === latest.fsDiv);
+
+  // 누적 값 표: cum[year][q][계정] (당기 값을 전기 값보다 우선)
+  const cum = {};
+  const put = (y, q, vals, force) => {
+    cum[y] ??= {}; cum[y][q] ??= {};
+    for (const [k, v] of Object.entries(vals)) if (v != null && (force || cum[y][q][k] == null)) cum[y][q][k] = v;
+  };
+  for (const r of same) put(r.year, r.q, r.cur, true);
+  for (const r of same) put(r.year - 1, r.q, r.prev, false);
+
+  // 누적 → 분기 값
+  const quarters = [];
+  for (const y of Object.keys(cum).map(Number).sort()) {
+    for (let q = 1; q <= 4; q++) {
+      const c = cum[y][q], p = q === 1 ? null : cum[y][q - 1];
+      if (!c) continue;
+      const one = k => (c[k] == null ? null : q === 1 ? c[k] : p?.[k] == null ? null : c[k] - p[k]);
+      const item = { year: y, q, revenue: one('revenue'), operatingIncome: one('operatingIncome'), netIncome: one('netIncome') };
+      if (item.revenue != null || item.operatingIncome != null) quarters.push(item);
+    }
+  }
+  // 1년 전 같은 분기 대비 증감
+  const find = (y, q) => quarters.find(x => x.year === y && x.q === q);
+  // 증감률은 두 분기 모두 플러스일 때만 (손실이 끼면 % 대신 흑자·적자 전환으로 보여줘요)
+  const yoy = (cur, prev) => (cur == null || prev == null || prev <= 0 || cur < 0 ? null : ((cur - prev) / prev) * 100);
+  for (const x of quarters) {
+    const b = find(x.year - 1, x.q);
+    x.margin = x.revenue > 0 && x.operatingIncome != null ? (x.operatingIncome / x.revenue) * 100 : null;
+    x.prev = b ? { revenue: b.revenue, operatingIncome: b.operatingIncome, netIncome: b.netIncome } : null;
+    x.yoy = b ? { revenue: yoy(x.revenue, b.revenue), operatingIncome: yoy(x.operatingIncome, b.operatingIncome), netIncome: yoy(x.netIncome, b.netIncome) } : null;
+  }
+  return {
+    fsType: latest.fsType,
+    latest: { year: latest.year, q: latest.q },
+    quarters: quarters.slice(-8),
+    source: `DART 분기·반기·사업보고서 (${latest.fsType})`,
+  };
+}
+
 // 기업개황: 시장 구분(코스피/코스닥)과 업종 코드
 export async function getCompanyInfo(key, corpCode) {
   const data = await callDart('company', { crtfc_key: key, corp_code: corpCode });

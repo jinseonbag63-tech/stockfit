@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { QUICK_PICKS, MAJOR_STOCKS } from './src/sample/stocks.js';
 import { loadCompanies, hasFullList, search, findStock, getByCode } from './src/sources/corpCodes.js';
-import { getMetricsFromDart, getCompanyInfo } from './src/sources/dart.js';
+import { getMetricsFromDart, getCompanyInfo, getQuarterly } from './src/sources/dart.js';
 import { getSample } from './src/sample/sampleData.js';
 import { industryName, isFinancial, MARKET } from './src/analysis/industry.js';
 import { buildProfile, computeFit, CRITERIA, METRICS, RISK_LEVELS } from './src/analysis/scoring.js';
@@ -149,6 +149,8 @@ const picks = createPicks({ listCandidates, stockInputs, scoreStock });
 // DART 데이터는 사업보고서(1년에 한 번) 기반이라 3일, 주가는 하루 한 번 업데이트라 6시간 저장 (메모리 + DB)
 const DART_TTL = 3 * 24 * 60 * 60 * 1000;
 const PRICE_TTL = 6 * 60 * 60 * 1000;
+// 분기 실적은 분기마다 새 보고서가 나오므로 하루 저장 (처음 보는 종목은 DART 최대 7번 호출)
+const QUARTER_TTL = 24 * 60 * 60 * 1000;
 
 async function getData(stock) {
   const fallback = reason => {
@@ -421,6 +423,21 @@ const server = http.createServer(async (req, res) => {
       if (!PRICE_KEY) return json(res, 503, { error: '업종별 상태는 시세 키(DATA_GO_KR_KEY)가 있어야 볼 수 있어요.' });
       await ready;
       return json(res, 200, { ...(await getSectors(PRICE_KEY)), status: sectorStatus() });
+    }
+
+    // 분기 실적 추이: 최근 8개 분기 매출·영업이익·순이익과 1년 전 같은 분기 대비 (보여주기만, 적합도와 무관)
+    if (url.pathname === '/api/quarterly') {
+      await ready;
+      const stock = findStock(url.searchParams.get('q'));
+      if (!stock) return json(res, 404, { error: stockNotFound() });
+      if (!DART_KEY) return json(res, 503, { error: '분기 실적은 DART 키가 있어야 볼 수 있어요.' });
+      try {
+        const data = await cached(`dartq:${stock.code}`, QUARTER_TTL, () => getQuarterly(DART_KEY, stock));
+        return json(res, 200, { stock: publicStock(stock), ...data });
+      } catch (err) {
+        console.error(`[분기 실적] ${stock.name}:`, err.message);
+        return json(res, 502, { error: `분기 실적을 불러오지 못했어요. (${err.message})` });
+      }
     }
 
     // 상승·하락 단서: 시장·업종 대비 비교, 크게 움직인 날, 같은 시기 공시·뉴스, 증권가 시각 (원인을 단정하지 않음)

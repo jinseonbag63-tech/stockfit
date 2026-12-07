@@ -564,6 +564,25 @@ body:not([data-view="planner"]) .view-planner { display: none !important; }
 .clue-easy .clue-verdict { display: block; }
 .clue-method { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: #f8f9fc; font-size: 0.78rem; color: var(--muted); line-height: 1.55; }
 
+/* 분기 실적 추이 (종목 분석 화면) */
+.quarterly { grid-column: 1 / -1; min-width: 0; }
+.quarterly h4 { margin: 0; font-size: 1rem; }
+.qtr-summary { margin: 8px 0 10px; font-size: 0.95rem; }
+.qtr-legend { display: flex; gap: 14px; font-size: 0.75rem; color: var(--muted); }
+.qtr-legend .lg::before { content: ''; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.qtr-legend .op::before { background: var(--blue); } .qtr-legend .loss::before { background: var(--amber); }
+.qtr-chart { min-width: 0; }
+.qtr-chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.qtr-chart rect.op { fill: var(--blue); } .qtr-chart rect.loss { fill: var(--amber); } .qtr-chart rect.none { fill: var(--line); }
+.qtr-chart .zero { stroke: var(--line); }
+.qtr-chart text { text-anchor: middle; font-size: 11px; fill: var(--muted); }
+.qtr-chart text.val { fill: var(--ink); font-weight: 700; }
+.qtr-table-wrap { overflow-x: auto; margin-top: 12px; }
+.qtr-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.qtr-table th, .qtr-table td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.qtr-table th { color: var(--muted); font-weight: 600; font-size: 0.75rem; }
+.qtr-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+
 @media (max-width: 900px) {
   .grid, .trend-grid { grid-template-columns: 1fr; }
   .nav-inner { gap: 20px; }
